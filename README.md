@@ -137,6 +137,16 @@ Stop processes using the serial port before running diagnostics.
 | iPhone teleoperation | `ros2 run so101_bringup tool iphone --help` |
 | Freedrive and CSV | `ros2 run so101_bringup tool freedrive --help` |
 
+## Project backup
+
+The [backup manifest](project-backup-2026-11-29.json) lists the original paths,
+sizes, and SHA-256 checksums for the data and checkpoints. Small files are
+available in the repository. Download the listed assets from the
+[project backup release](https://github.com/ZMMMM77/SO101_Project_Somavla/releases/tag/project-backup-2026-11-29).
+Use the original path recorded in the manifest for each asset. When a file has
+multiple parts, concatenate them in the listed order and verify the original
+file's SHA-256 checksum.
+
 ## Validation
 
 Five-step fine-tuning on `lerobot/svla_so100_pickplace` passed with a 6 GB

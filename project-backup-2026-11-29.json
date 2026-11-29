@@ -1,0 +1,255 @@
+{
+  "files": [
+    {
+      "path": "outputs/cadence_probe_20261120_185518_cpu_1step_185807/checkpoints/000001/pretrained_model/config.json",
+      "size": 2459,
+      "sha256": "ac8a7499db055012b082a2a973157043dcef7db78dd1007b8221d9de61e43684",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/cadence_probe_20261120_185518_cpu_1step_185807/checkpoints/000001/pretrained_model/model.safetensors",
+      "size": 906712520,
+      "sha256": "59c48deae4004b1044692ac84fd7c2a5cb70cce06c93035655fd4b674233bb17",
+      "storage": "release",
+      "assets": [
+        {
+          "name": "outputs--cadence_probe_20261120_185518_cpu_1step_185807--checkpoints--000001--pretrained_model--model.safetensors",
+          "size": 906712520,
+          "sha256": "59c48deae4004b1044692ac84fd7c2a5cb70cce06c93035655fd4b674233bb17"
+        }
+      ]
+    },
+    {
+      "path": "outputs/cadence_probe_20261120_185518_cpu_1step_185807/checkpoints/000001/pretrained_model/policy_postprocessor.json",
+      "size": 660,
+      "sha256": "2b78bb742065288df2ec63b0ee35f97a1f6950171cf2272f7e34b1fe3873b17b",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/cadence_probe_20261120_185518_cpu_1step_185807/checkpoints/000001/pretrained_model/policy_postprocessor_step_0_unnormalizer_processor.safetensors",
+      "size": 7536,
+      "sha256": "b328e0f4e0199bb40f0be7cc3063c8fdfcf4c3c2d8834b311c173a8c69e7df1a",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/cadence_probe_20261120_185518_cpu_1step_185807/checkpoints/000001/pretrained_model/policy_preprocessor.json",
+      "size": 2038,
+      "sha256": "d2ceaaffe9cfa5869acb4437379ded2e7d535adf5cd77c267319b7ec2b29a3c3",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/cadence_probe_20261120_185518_cpu_1step_185807/checkpoints/000001/pretrained_model/policy_preprocessor_step_5_normalizer_processor.safetensors",
+      "size": 7536,
+      "sha256": "b328e0f4e0199bb40f0be7cc3063c8fdfcf4c3c2d8834b311c173a8c69e7df1a",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/cadence_probe_20261120_185518_cpu_1step_185807/checkpoints/000001/pretrained_model/train_config.json",
+      "size": 6921,
+      "sha256": "f73aba5e4d5e47c34fffef4c1ec2ca2f7ebedf5618a0f2f0fb3d5887f2f310e8",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/cadence_probe_20261120_185518_cpu_1step_185807/checkpoints/000001/training_state/optimizer_param_groups.json",
+      "size": 8807,
+      "sha256": "8cf0ce8e4ff2fbc4c8c64da4707fb9a8028d47ff001d8eca5cb4ef8f16f9b7fd",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/cadence_probe_20261120_185518_cpu_1step_185807/checkpoints/000001/training_state/optimizer_state.safetensors",
+      "size": 412659164,
+      "sha256": "ec2676ed8c4370405d6cd9967ba6742bc86a73658c4fae8e612454b5d0476868",
+      "storage": "release",
+      "assets": [
+        {
+          "name": "outputs--cadence_probe_20261120_185518_cpu_1step_185807--checkpoints--000001--training_state--optimizer_state.safetensors",
+          "size": 412659164,
+          "sha256": "ec2676ed8c4370405d6cd9967ba6742bc86a73658c4fae8e612454b5d0476868"
+        }
+      ]
+    },
+    {
+      "path": "outputs/cadence_probe_20261120_185518_cpu_1step_185807/checkpoints/000001/training_state/rng_state.safetensors",
+      "size": 15612,
+      "sha256": "6307aa471db32575fbb649ff9acfdb363d335e288c1a1f980fa3558719d2712e",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/cadence_probe_20261120_185518_cpu_1step_185807/checkpoints/000001/training_state/scheduler_state.json",
+      "size": 233,
+      "sha256": "d07398243bf69dc047f359e657a51b1a6fddcc40de9830545246e4804cc91eb9",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/cadence_probe_20261120_185518_cpu_1step_185807/checkpoints/000001/training_state/training_step.json",
+      "size": 17,
+      "sha256": "8f725550995a48bfe32c4d478f147a8f86576f43191ab6981fbed8ef519a390e",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/cadence_probe_20261120_185518_cpu_1step_185807/checkpoints/last",
+      "symlink": "000001",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/smoke_20261118_131302/checkpoints/000005/pretrained_model/config.json",
+      "size": 2460,
+      "sha256": "274e038568d1a41b521cfcd7fbe2a442bf144c7ed921d27fc6afe7fdb5250e9f",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/smoke_20261118_131302/checkpoints/000005/pretrained_model/model.safetensors",
+      "size": 906712520,
+      "sha256": "ad451a44552cf1eee2c89d683f3c3ec9d3967e026130fd3ff61b66b6fae6d997",
+      "storage": "release",
+      "assets": [
+        {
+          "name": "outputs--smoke_20261118_131302--checkpoints--000005--pretrained_model--model.safetensors",
+          "size": 906712520,
+          "sha256": "ad451a44552cf1eee2c89d683f3c3ec9d3967e026130fd3ff61b66b6fae6d997"
+        }
+      ]
+    },
+    {
+      "path": "outputs/smoke_20261118_131302/checkpoints/000005/pretrained_model/policy_postprocessor.json",
+      "size": 660,
+      "sha256": "2b78bb742065288df2ec63b0ee35f97a1f6950171cf2272f7e34b1fe3873b17b",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/smoke_20261118_131302/checkpoints/000005/pretrained_model/policy_postprocessor_step_0_unnormalizer_processor.safetensors",
+      "size": 3748,
+      "sha256": "b45c35ce0f68cbd4fbc971f2b1843dd7f624d798fe12caee25ebe5a1c6d7fe81",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/smoke_20261118_131302/checkpoints/000005/pretrained_model/policy_preprocessor.json",
+      "size": 2039,
+      "sha256": "922072d52b24a67f894ef692eb71f9f4b8c3c57cabbf3b1c71725b310d5bc335",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/smoke_20261118_131302/checkpoints/000005/pretrained_model/policy_preprocessor_step_5_normalizer_processor.safetensors",
+      "size": 3748,
+      "sha256": "b45c35ce0f68cbd4fbc971f2b1843dd7f624d798fe12caee25ebe5a1c6d7fe81",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/smoke_20261118_131302/checkpoints/000005/pretrained_model/train_config.json",
+      "size": 6878,
+      "sha256": "8f9efd068e74366f93a400f2a1ae7df191e8c111172aae705bff24da2edbc7c0",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/smoke_20261118_131302/checkpoints/000005/training_state/optimizer_param_groups.json",
+      "size": 8807,
+      "sha256": "8cf0ce8e4ff2fbc4c8c64da4707fb9a8028d47ff001d8eca5cb4ef8f16f9b7fd",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/smoke_20261118_131302/checkpoints/000005/training_state/optimizer_state.safetensors",
+      "size": 412659164,
+      "sha256": "8b1455f4b07aa1ed8318ceedffaa3e456902c0a3988e1d3e311709965cedb71e",
+      "storage": "release",
+      "assets": [
+        {
+          "name": "outputs--smoke_20261118_131302--checkpoints--000005--training_state--optimizer_state.safetensors",
+          "size": 412659164,
+          "sha256": "8b1455f4b07aa1ed8318ceedffaa3e456902c0a3988e1d3e311709965cedb71e"
+        }
+      ]
+    },
+    {
+      "path": "outputs/smoke_20261118_131302/checkpoints/000005/training_state/rng_state.safetensors",
+      "size": 15708,
+      "sha256": "3d5cac8a3a657ab8b08c2bc803027d326e96ca2201bd16bb214d93834d6937af",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/smoke_20261118_131302/checkpoints/000005/training_state/scheduler_state.json",
+      "size": 233,
+      "sha256": "a98a7288152ef84dadc161f87fafa9024cdb211fed9c18459a1837a9606478fb",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/smoke_20261118_131302/checkpoints/000005/training_state/training_step.json",
+      "size": 17,
+      "sha256": "2fb3465c6375816db5cf227d6f91eaea69d08522d1b09ebbc8688b6c5987e171",
+      "storage": "git"
+    },
+    {
+      "path": "outputs/smoke_20261118_131302/checkpoints/last",
+      "symlink": "000005",
+      "storage": "git"
+    },
+    {
+      "path": "data/lerobot/svla_so100_pickplace/.gitattributes",
+      "size": 2461,
+      "sha256": "e7a120ab07b1bc5b486be249e9fc6c83d59448d0093e1dfebe95d1566d9cafc0",
+      "storage": "git"
+    },
+    {
+      "path": "data/lerobot/svla_so100_pickplace/README.md",
+      "size": 3730,
+      "sha256": "923e4c260c7dce15f1d3ccccd06e1eb30dcb3675258790550fb4c0978e0c50cb",
+      "storage": "git"
+    },
+    {
+      "path": "data/lerobot/svla_so100_pickplace/data/chunk-000/file-000.parquet",
+      "size": 476455,
+      "sha256": "e74b2786f24bc5bb8d9e6b82f5f16cc4ae921fcaf42cabdcb9bf939ca78767e1",
+      "storage": "git"
+    },
+    {
+      "path": "data/lerobot/svla_so100_pickplace/meta/episodes/chunk-000/file-000.parquet",
+      "size": 76059,
+      "sha256": "c5714dd5018ec013fac6610bd6bc7e97fc9ec79623b898ab8c4adddc3da61260",
+      "storage": "git"
+    },
+    {
+      "path": "data/lerobot/svla_so100_pickplace/meta/info.json",
+      "size": 2623,
+      "sha256": "aec8d0c7bd3d2dc693c160bd58f9fb6aabcbb24d4b28e2f09950a3aa6b246eef",
+      "storage": "git"
+    },
+    {
+      "path": "data/lerobot/svla_so100_pickplace/meta/stats.json",
+      "size": 5830,
+      "sha256": "5f53e159022a2ecf14bb01dd0623fcc498bffa719a776f1ef1858c6098169b89",
+      "storage": "git"
+    },
+    {
+      "path": "data/lerobot/svla_so100_pickplace/meta/tasks.parquet",
+      "size": 2251,
+      "sha256": "8703df66cb1d03b2e808ee069cbf816447a91ef59acad8f49e2834a2f4587f89",
+      "storage": "git"
+    },
+    {
+      "path": "data/lerobot/svla_so100_pickplace/videos/observation.images.top/chunk-000/file-000.mp4",
+      "size": 320383994,
+      "sha256": "7c7f2674c7af4ac9fde4c0301ad25325ef8c655f0bd455b4b3b8a9ece1965d73",
+      "storage": "release",
+      "assets": [
+        {
+          "name": "data--lerobot--svla_so100_pickplace--videos--observation.images.top--chunk-000--file-000.mp4",
+          "size": 320383994,
+          "sha256": "7c7f2674c7af4ac9fde4c0301ad25325ef8c655f0bd455b4b3b8a9ece1965d73"
+        }
+      ]
+    },
+    {
+      "path": "data/lerobot/svla_so100_pickplace/videos/observation.images.wrist/chunk-000/file-000.mp4",
+      "size": 149163691,
+      "sha256": "f605a80ca6d299231aebec49c945768a18a1207f30bd9dce4add0ab535478e7c",
+      "storage": "release",
+      "assets": [
+        {
+          "name": "data--lerobot--svla_so100_pickplace--videos--observation.images.wrist--chunk-000--file-000.mp4",
+          "size": 149163691,
+          "sha256": "f605a80ca6d299231aebec49c945768a18a1207f30bd9dce4add0ab535478e7c"
+        }
+      ]
+    }
+  ],
+  "release": "project-backup-2026-11-29"
+}
