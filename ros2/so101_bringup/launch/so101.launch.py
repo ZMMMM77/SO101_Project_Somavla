@@ -22,6 +22,7 @@ def generate_launch_description():
         "controller_index": "0",
         "enable_motion": "false",
         "policy_mode": "off",
+        "teleop_source": "xbox",
         "follower": "true",
     }
     arguments = [DeclareLaunchArgument(key, default_value=value) for key, value in defaults.items()]
@@ -46,6 +47,7 @@ def generate_launch_description():
             parameters=[project, {
                 "port": LaunchConfiguration("port"), "robot_id": LaunchConfiguration("robot_id"),
                 "policy_mode": ParameterValue(LaunchConfiguration("policy_mode"), value_type=str),
+                "teleop_source": ParameterValue(LaunchConfiguration("teleop_source"), value_type=str),
                 "enable_motion": ParameterValue(LaunchConfiguration("enable_motion"), value_type=bool),
             }],
         ),

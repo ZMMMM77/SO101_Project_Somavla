@@ -69,6 +69,38 @@ Hold `RB` for manual motion or hold `A` alone to return to NEUTRAL. Press
 JOINT/XYZ. Support the arm before stopping.
 [Xbox controls](xbox_controller/README.md)
 
+## Leader and follower on one adapter
+
+The Waveshare Bus Servo Adapter (A) has one serial bus and two parallel
+servo connectors. The shared-bus mode uses follower IDs 1–6 and leader IDs
+7–12 at 1 Mbps. Use compatible 5 V SO-101 setups for both arms and verify
+that their combined current stays within both the supply and board ratings.
+This build has a 5 V, 4 A supply. Its capacity under dual-arm load is unverified.
+Use separate boards and power supplies for arms that require different voltages.
+[Waveshare wiring and FAQ](https://docs.waveshare.com/Bus_Servo_Adapter_A/FAQ)
+
+1. Support the arms. Power off before changing each three-pin connection.
+   Check the follower alone with `python -m so101_shared_bus --port /dev/ttyACM0 check follower`.
+2. Disconnect the follower. With only one leader servo wired to the board,
+   run `python -m so101_shared_bus --port /dev/ttyACM0 set-id 6` for the
+   gripper. Repeat for joints 5 through 1, isolating each servo before
+   assigning its ID. This writes IDs 12 through 7, respectively.
+3. Reconnect the leader chain alone. Run
+   `python -m so101_shared_bus --port /dev/ttyACM0 calibrate` and follow
+   the prompts. This saves `config/my_leader_shared.json`.
+4. After verifying the power budget, reconnect both arms and run
+   `python -m so101_shared_bus --port /dev/ttyACM0 check both`.
+   Stop other serial programs before starting the shared-bus mode.
+
+```bash
+ros2 launch so101_bringup so101.launch.py teleop_source:=shared_bus enable_motion:=true port:=/dev/ttyACM0
+```
+
+Use `A` to reach NEUTRAL. Match the leader pose and gripper to the follower,
+then hold `RB` to mirror. Release `RB` to hold or press `B` to latch the
+software stop. Only the follower receives movement commands. Record using
+the same ROS topics and VLA workflow below.
+
 ## VLA workflow
 
 Record MCAP on VMware, convert to LeRobotDataset v3 at 20 Hz, then fine-tune

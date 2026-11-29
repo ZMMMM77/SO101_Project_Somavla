@@ -409,7 +409,7 @@ class SO101Driver:
         self.max_relative_target_deg = max_relative_target_deg
         self.robot = None
 
-    def connect(self) -> None:
+    def connect(self, *, prepare_bus=None) -> None:
         from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig
 
         self.robot = SO101Follower(
@@ -419,7 +419,22 @@ class SO101Driver:
                 max_relative_target=self.max_relative_target_deg,
             )
         )
-        self.robot.connect()
+        if prepare_bus is None:
+            self.robot.connect()
+        else:
+            bus = self.robot.bus
+            configuring = False
+            try:
+                bus.connect()
+                prepare_bus(bus)
+                if not self.robot.is_calibrated:
+                    raise CartesianControlError("Follower calibration on the bus does not match its file.")
+                configuring = True
+                self.robot.configure()
+            except BaseException:
+                if bus.is_connected:
+                    bus.disconnect(disable_torque=configuring)
+                raise
         # The USB serial bridge can need a brief settling period after the
         # configuration writes performed by SO101Follower.connect().
         time.sleep(0.15)

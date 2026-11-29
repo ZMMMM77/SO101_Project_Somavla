@@ -83,7 +83,12 @@ class Follower(Node):
         execute = self.declare_parameter("enable_motion", False).value
         timeout = self.declare_parameter("joy_timeout", 0.25).value
         policy_mode = self.declare_parameter("policy_mode", "off").value
+        teleop_source = self.declare_parameter("teleop_source", "xbox").value
         policy_timeout = self.declare_parameter("policy_timeout", 0.75).value
+        if teleop_source not in ("xbox", "shared_bus"):
+            raise ValueError("teleop_source must be xbox or shared_bus")
+        if teleop_source == "shared_bus" and policy_mode != "off":
+            raise ValueError("Shared-bus leader control requires policy_mode=off")
         if policy_mode not in ("off", "preview", "live"):
             raise ValueError("policy_mode must be off, preview or live")
         if (policy_mode == "preview" and execute) or (policy_mode == "live" and not execute):
@@ -101,6 +106,11 @@ class Follower(Node):
         self.policy = None if policy_mode == "off" else PolicyInput(
             self, controller.cart_module(), args, policy_mode, policy_timeout
         )
+        self.leader = None
+        if teleop_source == "shared_bus" and execute:
+            from so101_shared_bus import SharedBusLeader
+
+            self.leader = SharedBusLeader(port, controller.cart_module(), self.get_logger())
         self.topics = ArmTopics(self)
         self.joy = JoyInput(args, xbox, controller, timeout)
         self.create_subscription(Joy, "joy", self.joy.receive, JOY_QOS)
@@ -114,9 +124,18 @@ class Follower(Node):
         elif execute:
             if policy_mode == "live":
                 self.get_logger().info("Hold RB with the sticks and triggers released to apply fresh policy targets.")
+            if self.leader is not None:
+                self.get_logger().info("Shared-bus mode. Align the leader and follower, then hold RB to mirror.")
             self.get_logger().info("Release the Xbox sticks, triggers and RB to connect the arm.")
         else:
             self.get_logger().info("Motion disabled. Waiting for Xbox input only.")
+
+    def connect_driver(self, args, cart):
+        if self.leader is None:
+            return self.controller.driver_for(args, cart)
+        driver = cart.SO101Driver(args.port, args.robot_id, None)
+        driver.connect(prepare_bus=self.leader.attach)
+        return driver
 
     def step(self):
         if not self.args.execute or self.finished:
@@ -126,9 +145,11 @@ class Follower(Node):
                 return
             self.steps = self.controller.control_steps(
                 self.args, teleop_factory=lambda **_: self.joy,
+                driver_factory=self.connect_driver,
                 observation_callback=self.topics.position,
                 action_callback=lambda values: self.topics.position(values, command=True),
                 policy_target=self.policy.target if self.policy is not None else None,
+                leader_target=self.leader.target if self.leader is not None else None,
             )
         try:
             next(self.steps)
