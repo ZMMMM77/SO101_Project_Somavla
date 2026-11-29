@@ -94,6 +94,13 @@ the WSL copy. Custom demonstrations still require capture and validation.
 
 ## Verify the model-to-follower connection
 
+To run inference on VMware, install the optional SmolVLA dependencies in the
+project's Python environment:
+
+```bash
+python -m pip install 'lerobot[smolvla]==0.5.1'
+```
+
 Build and source the ROS overlay after changing the nodes.
 
 ```bash

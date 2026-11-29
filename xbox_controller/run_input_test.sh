@@ -9,4 +9,4 @@ export HF_LEROBOT_HOME="$PROJECT_DIR/.lerobot"
 
 cd "$SCRIPT_DIR"
 source "$PROJECT_DIR/.venv/bin/activate"
-exec python xbox_so101_control.py input-test
+exec python xbox_so101_control.py input-test "$@"
