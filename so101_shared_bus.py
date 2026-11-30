@@ -1,11 +1,14 @@
-"""Configure and read an SO-101 leader on the follower's Feetech bus."""
+"""Configure and run two SO-101 arms on one Feetech bus."""
 
 import argparse
 import math
 from dataclasses import replace
 from pathlib import Path
+import time
 
+import numpy as np
 from lerobot.motors.feetech import FeetechMotorsBus
+from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig
 from lerobot.teleoperators.so_leader import SO101Leader, SO101LeaderConfig
 from scservo_sdk import GroupSyncRead
 
@@ -32,63 +35,149 @@ def check_ids(bus, expected):
     return found
 
 
-class SharedBusLeader:
-    def __init__(self, port, cart, log):
-        self.leader = make_leader(port)
+def validate_calibration(arm):
+    calibration = arm.calibration
+    motors = arm.bus.motors
+    if set(calibration) != set(motors) or any(
+        calibration[name].id != motor.id
+        or not 0 <= calibration[name].range_min < calibration[name].range_max <= 4095
+        for name, motor in motors.items()
+    ):
+        raise ValueError(f"Missing or invalid calibration: {arm.calibration_fpath}")
+    if not arm.bus.is_calibrated:
+        raise ValueError(f"Servo calibration does not match {arm.calibration_fpath}")
+
+
+def positions_outside_calibration(arm, raw):
+    return [
+        f"ID {cal.id} {name}={raw[name]} outside [{cal.range_min}, {cal.range_max}]"
+        for name, cal in arm.calibration.items()
+        if not cal.range_min <= raw[name] <= cal.range_max
+    ]
+
+
+class SharedBusFollower:
+    """Read the leader and mirror its calibrated joints through the same serial connection."""
+
+    def __init__(self, port, robot_id, calibration_dir, execute, hz):
+        import so101_cartesian_control as cart
+
         self.cart = cart
-        self.log = log
-        self.engaged = False
-        self.blocked = False
+        self.execute = execute
+        self.period = 1.0 / hz
+        self.follower = SO101Follower(SO101FollowerConfig(
+            port=port, id=robot_id, calibration_dir=calibration_dir, use_degrees=True
+        ))
+        self.leader = make_leader(port)
+        self.bus = self.follower.bus
+        self.kin = cart.SO101Kinematics(
+            cart.DEFAULT_URDF, self.follower.calibration_fpath, joint_margin_deg=3.0
+        )
+        self.active = False
+        self.torque_requested = False
+        self.last_update = None
 
-    def attach(self, follower_bus):
-        bus = self.leader.bus
-        calibration = self.leader.calibration
-        if set(calibration) != set(bus.motors) or any(
-            calibration[name].id != motor.id
-            or not 0 <= calibration[name].range_min < calibration[name].range_max <= 4095
-            for name, motor in bus.motors.items()
-        ):
-            raise ValueError(f"Calibrate leader IDs 7–12 first: {self.leader.calibration_fpath}")
-        check_ids(follower_bus, FOLLOWER_IDS | LEADER_IDS)
-        # Attach only the reader. The follower owns the open serial port and all motion writes.
-        bus.port_handler = follower_bus.port_handler
-        bus.sync_reader = GroupSyncRead(bus.port_handler, bus.packet_handler, 0, 0)
-        if not bus.is_calibrated:
-            raise ValueError("Leader calibration on the bus does not match its file.")
-        if any(bus.sync_read("Torque_Enable", normalize=False).values()):
-            raise ValueError("Leader torque is enabled. Power-cycle the arms before retrying.")
-        self.leader.get_action()
-        self.log.info("Shared bus ready. Align the arms before holding RB.")
+    def connect(self):
+        self.bus.connect(handshake=False)
+        check_ids(self.bus, FOLLOWER_IDS | LEADER_IDS)
+        # Only the follower opens the serial port. The leader uses it for reads.
+        leader_bus = self.leader.bus
+        leader_bus.port_handler = self.bus.port_handler
+        leader_bus.sync_reader = GroupSyncRead(self.bus.port_handler, leader_bus.packet_handler, 0, 0)
+        validate_calibration(self.follower)
+        validate_calibration(self.leader)
+        for arm in (self.follower, self.leader):
+            if any(arm.bus.sync_read("Torque_Enable", normalize=False).values()):
+                raise ValueError("Start with torque off on both arms.")
 
-    def target(self, enabled, rb_held, measured_q, measured_g):
-        if not rb_held:
-            self.engaged = self.blocked = False
-            return None
-        if not enabled:
-            self.blocked = self.blocked or self.engaged
-            return None
-        if self.blocked:
-            return None
-        try:
-            positions = self.leader.get_action()
-            angles = [float(positions[key]) for key in self.cart.ARM_OBSERVATION_KEYS]
-            grip = float(positions[self.cart.GRIPPER_KEY])
-            if not all(math.isfinite(angle) for angle in angles) or not 0.0 <= grip <= 100.0:
-                raise ValueError("Invalid leader position")
-        except (ConnectionError, OSError, KeyError, ValueError) as exc:
-            self.blocked = True
-            self.log.warning(f"Leader feedback unavailable. Holding follower. Release RB to retry. {exc}")
-            return None
+    def feedback(self):
+        observed = self.follower.get_observation()
+        requested = self.leader.get_action()
+        for values in (observed, requested):
+            if not all(math.isfinite(values[key])
+                       for key in (*self.cart.ARM_OBSERVATION_KEYS, self.cart.GRIPPER_KEY)):
+                raise ValueError("Nonfinite arm feedback.")
+        return observed, requested
 
-        joints = self.cart.lerobot_deg_to_model_rad(angles)
-        if not self.engaged and (
-            max(abs(joints - measured_q)) > math.radians(10) or abs(grip - measured_g) > 15
-        ):
-            self.blocked = True
-            self.log.warning("Align the joints and grippers, then release and press RB again.")
-            return None
-        self.engaged = True
-        return joints, grip
+    def joint_angles(self, positions):
+        return self.cart.lerobot_deg_to_model_rad(
+            [positions[key] for key in self.cart.ARM_OBSERVATION_KEYS]
+        )
+
+    def pose_errors(self, observed, requested):
+        raw = self.bus.sync_read("Present_Position", normalize=False)
+        leader_raw = self.leader.bus.sync_read("Present_Position", normalize=False)
+        errors = positions_outside_calibration(self.follower, raw)
+        errors.extend(positions_outside_calibration(self.leader, leader_raw))
+        delta = np.rad2deg(np.abs(self.joint_angles(requested) - self.joint_angles(observed)))
+        errors.extend(
+            f"{joint} differs by {degrees:.1f} deg (startup limit 10 deg)"
+            for joint, degrees in zip(self.cart.ARM_JOINTS, delta, strict=True)
+            if degrees > 10.0
+        )
+        grip = self.cart.GRIPPER_KEY
+        if abs(requested[grip] - observed[grip]) > 15.0:
+            errors.append("Gripper openings differ by over 15 percentage points.")
+        return errors
+
+    def arm(self):
+        raw = self.bus.sync_read("Present_Position", normalize=False)
+        observed, requested = self.feedback()
+        errors = self.pose_errors(observed, requested)
+        if errors:
+            raise ValueError("Align the arms before enabling motion. " + " | ".join(errors))
+        self.kin.check_workspace(self.kin.fk(self.joint_angles(observed)).xyz_m)
+        if any(self.bus.sync_read("Operating_Mode", normalize=False).values()):
+            raise ValueError("All follower servos must be in position mode.")
+        # Preload the measured position before enabling torque to replace stale goals.
+        errors = positions_outside_calibration(self.follower, raw)
+        if errors:
+            raise ValueError("Hold the follower still before enabling motion. " + " | ".join(errors))
+        self.bus.sync_write("Goal_Position", raw, normalize=False)
+        if self.bus.sync_read("Goal_Position", normalize=False) != raw:
+            raise ConnectionError("Could not verify the follower hold position.")
+        latest_raw = self.bus.sync_read("Present_Position", normalize=False)
+        if any(abs(latest_raw[name] - raw[name]) > 12 for name in raw):
+            raise ValueError("Follower moved during startup. Restart with both arms supported.")
+        self.torque_requested = True
+        self.bus.enable_torque()
+        self.active = True
+        self.last_update = time.monotonic()
+
+    def step(self):
+        observed, requested = self.feedback()
+        if not self.execute:
+            return observed, None
+        now = time.monotonic()
+        dt = min(now - self.last_update, self.period)
+        measured_q = self.joint_angles(observed)
+        goal_q = np.clip(self.joint_angles(requested), self.kin.lower, self.kin.upper)
+        step_limit = math.radians(12.0) * dt
+        target_q = measured_q + np.clip(goal_q - measured_q, -step_limit, step_limit)
+        self.kin.check_workspace(self.kin.fk(target_q).xyz_m)
+        for arm in (self.follower, self.leader):
+            raw = arm.bus.sync_read("Present_Position", normalize=False)
+            errors = positions_outside_calibration(arm, raw)
+            if errors:
+                raise ValueError("Feedback left the calibrated range. " + " | ".join(errors))
+        grip = self.cart.GRIPPER_KEY
+        gripper_target = float(np.clip(requested[grip], 2.0, 98.0))
+        next_grip = observed[grip] + float(np.clip(gripper_target - observed[grip], -15.0 * dt, 15.0 * dt))
+        action = dict(zip(
+            self.cart.ARM_OBSERVATION_KEYS, self.cart.model_rad_to_lerobot_deg(target_q), strict=True
+        ))
+        action[grip] = next_grip
+        sent = self.follower.send_action(action)
+        self.last_update = now
+        return observed, sent
+
+    def close(self):
+        if self.bus.is_connected:
+            try:
+                if self.torque_requested:
+                    self.bus.disable_torque(num_retry=3)
+            finally:
+                self.bus.disconnect(disable_torque=False)
 
 
 def main():

@@ -1,11 +1,11 @@
-"""Bring up two cameras and Xbox teleoperation on the Ubuntu USB host."""
+"""Bring up the cameras and selected teleoperation source on the Ubuntu USB host."""
 
 import os
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import AndSubstitution, EqualsSubstitution, LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -36,7 +36,9 @@ def generate_launch_description():
         ),
         Node(
             package="so101_bringup", executable="xbox_input", namespace="so101",
-            output="screen", condition=IfCondition(LaunchConfiguration("xbox")),
+            output="screen", condition=IfCondition(AndSubstitution(
+                LaunchConfiguration("xbox"), EqualsSubstitution(LaunchConfiguration("teleop_source"), "xbox")
+            )),
             parameters=[project, {"controller_index": ParameterValue(
                 LaunchConfiguration("controller_index"), value_type=int
             )}],

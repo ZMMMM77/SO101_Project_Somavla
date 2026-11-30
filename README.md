@@ -1,7 +1,7 @@
 # SO-101 ROS 2 and SmolVLA
 
-SO-101 follower control with Xbox joint/XYZ teleoperation, two USB cameras,
-diagnostics, and a SmolVLA training pipeline.
+SO-101 follower control with leader-arm and Xbox teleoperation, two USB
+cameras, diagnostics, and a SmolVLA training pipeline.
 
 VMware Ubuntu handles hardware, recording, and dataset storage. WSL Ubuntu
 reads the project through SSHFS and trains on the RTX 3060. Training outputs
@@ -92,14 +92,24 @@ Use separate boards and power supplies for arms that require different voltages.
    `python -m so101_shared_bus --port /dev/ttyACM0 check both`.
    Stop other serial programs before starting the shared-bus mode.
 
+Run the read-only check first. It also reports joint alignment while both arms
+have torque off.
+
 ```bash
-ros2 launch so101_bringup so101.launch.py teleop_source:=shared_bus enable_motion:=true port:=/dev/ttyACM0
+ros2 launch so101_bringup so101.launch.py teleop_source:=shared_bus cameras:=false port:=/dev/ttyACM0
 ```
 
-Use `A` to reach NEUTRAL. Match the leader pose and gripper to the follower,
-then hold `RB` to mirror. Release `RB` to hold or press `B` to latch the
-software stop. Only the follower receives movement commands. Record using
-the same ROS topics and VLA workflow below.
+Match the leader and follower joint positions and gripper openings by hand.
+Support the follower and hold both arms steady. Stop the read-only launch
+with Ctrl+C, then enable direct following.
+
+```bash
+ros2 launch so101_bringup so101.launch.py teleop_source:=shared_bus enable_motion:=true cameras:=false port:=/dev/ttyACM0
+```
+
+The launch reads the leader joints directly and starts following after the
+alignment check. Support the follower before pressing Ctrl+C to stop and
+release torque. Add `cameras:=true` for recording with the same VLA workflow below.
 
 ## VLA workflow
 
