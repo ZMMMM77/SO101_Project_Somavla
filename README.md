@@ -111,6 +111,85 @@ The launch reads the leader joints directly and starts following after the
 alignment check. Support the follower before pressing Ctrl+C to stop and
 release torque. Add `cameras:=true` for recording with the same VLA workflow below.
 
+To preview 1:1 joint changes from each arm's current pose, stop other serial
+programs, hold both arms steady and start the relative preview.
+
+```bash
+ros2 launch so101_bringup so101.launch.py teleop_source:=shared_bus_relative_preview enable_motion:=false cameras:=false port:=/dev/ttyACM0
+```
+
+After `Relative baseline captured`, move the leader by a small amount to see
+its change and corresponding follower target. The preview checks for changes
+five times per second and displays the base joint (`shoulder_pan`) by
+default. Use `preview_joint:=elbow_flex` for the elbow or `preview_joint:=all`
+for all six joints. The baseline stays fixed until the next launch. The
+preview reports range violations and keeps motor torque off. This mode
+requires `enable_motion:=false`.
+
+For a supervised relative base test, keep the follower resting in a stable
+pose and clear the area around it. Stop the preview, keep both arms steady,
+and start the base test.
+
+```bash
+ros2 launch so101_bringup so101.launch.py teleop_source:=shared_bus_relative_base enable_motion:=true cameras:=false port:=/dev/ttyACM0
+```
+
+After `Relative base follow enabled`, move the leader base a few degrees.
+This mode powers follower servo ID 1 only and limits its target to 5 degrees
+from the starting position at 5 degrees per second. Stop with Ctrl+C to
+release the base torque.
+
+For supervised full-arm relative teleoperation, stop the existing serial
+session. Clear space around the follower and keep both arms steady during
+startup.
+
+```bash
+~/SO101_Project/scripts/run_leader_teleop.sh
+```
+
+The launcher loads the project environment, selects the shared adapter by USB
+ID, and uses the poses in `config/relative_start.json` as the fixed starting
+reference. Add `relative_fixed_start:=false` to start from the current poses.
+If wrist flex starts outside its calibrated range, five axes follow
+while the wrist is unpowered. Wrist flex joins once it settles inside its
+range and takes its own reference at that point. Shoulder lift, elbow flex
+and wrist flex use the same 1:1 relative targets within their calibrated
+follower travel.
+
+```bash
+ros2 launch so101_bringup so101.launch.py teleop_source:=shared_bus_relative enable_motion:=true cameras:=false port:=/dev/ttyACM0
+```
+
+Start moving the leader after `Relative full-arm follow enabled`. The six
+axes follow changes from the two startup poses. The relative mode sends
+direct joint targets at 50 Hz, clipped to the calibrated follower ranges.
+Leave room around the follower throughout the motion. A verified reversed joint can be configured with
+`relative_reverse_joints:=shoulder_lift` (use commas for multiple joints).
+
+With clearance to move the follower wrist, `relative_wrist_recovery:=true`
+allows a one-time return inward before powering the other axes when wrist flex
+starts up to 24 encoder counts beyond its calibrated range. The commanded
+return is at most 36 counts (about 3.2 degrees). Other out-of-range
+readings still block startup. Support the follower before stopping with
+Ctrl+C to release torque.
+
+Use `relative_fixed_start:=true` to reuse the two poses saved in
+`config/relative_start.json`. The launch checks that both arms are near
+those poses before enabling torque.
+
+For a supervised test while wrist flex is out of range, use
+`relative_passive_wrist:=true` in place of `relative_wrist_recovery:=true`.
+Wrist flex remains unpowered. Use this mode when the wrist can swing freely.
+Its position is read for telemetry while the other five axes follow.
+
+For live diagnosis, add `relative_test_joint:=shoulder_lift` to the
+full-arm relative launch. Start from the current poses and move only the
+selected leader joint. The follower holds its other joints and tracks
+up to 10 degrees on the selected joint. The terminal shows leader
+movement, requested and stored targets, measured position, torque,
+load, current and status. Use `elbow_flex` or `wrist_flex` to run the
+same check on those joints.
+
 ## VLA workflow
 
 Record MCAP on VMware, convert to LeRobotDataset v3 at 20 Hz, then fine-tune

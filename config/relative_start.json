@@ -1,0 +1,18 @@
+{
+  "follower": {
+    "shoulder_pan.pos": -1.2307692307692308,
+    "shoulder_lift.pos": -108.04395604395604,
+    "elbow_flex.pos": 91.86813186813187,
+    "wrist_flex.pos": 91.2967032967033,
+    "wrist_roll.pos": 5.054945054945055,
+    "gripper.pos": 3.446075303126994
+  },
+  "leader": {
+    "shoulder_pan.pos": 9.142857142857142,
+    "shoulder_lift.pos": -103.47252747252747,
+    "elbow_flex.pos": 89.49450549450549,
+    "wrist_flex.pos": 75.82417582417582,
+    "wrist_roll.pos": 2.681318681318681,
+    "gripper.pos": 1.3866231647634584
+  }
+}

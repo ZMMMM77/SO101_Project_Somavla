@@ -13,6 +13,19 @@ from sensor_msgs.msg import Image
 from common import init_ros
 
 
+# Crop coordinates in the 640x360 reference top-camera frame (right and bottom excluded).
+TOP_CROP = (154, 70, 520, 360)
+
+
+def crop_top_frame(frame):
+    height, width = frame.shape[:2]
+    left, top, right, bottom = TOP_CROP
+    return frame[
+        top * height // 360 : bottom * height // 360,
+        left * width // 640 : right * width // 640,
+    ]
+
+
 def resolve_camera_devices(devices):
     auto_views = [view for view in ("top", "wrist") if devices[view] == "auto"]
     if not auto_views:
@@ -95,6 +108,8 @@ class UvcCameras(Node):
             if not ok or frame is None:
                 self.get_logger().warning(f"{view}: no video frame", throttle_duration_sec=5.0)
                 continue
+            if view == "top":
+                frame = crop_top_frame(frame)
             message = Image()
             message.header.stamp = self.get_clock().now().to_msg()
             message.header.frame_id = f"{view}_camera_optical_frame"

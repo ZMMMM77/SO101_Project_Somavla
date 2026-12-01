@@ -1,0 +1,14 @@
+{
+  "encoder_counts": {
+    "follower": {
+      "shoulder_lift": 3769,
+      "elbow_flex": 407,
+      "wrist_flex": 2078
+    },
+    "leader": {
+      "shoulder_lift": 2037,
+      "elbow_flex": 2036,
+      "wrist_flex": 2093
+    }
+  }
+}

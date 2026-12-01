@@ -9,16 +9,16 @@
     "shoulder_lift": {
         "id": 2,
         "drive_mode": 0,
-        "homing_offset": 1308,
-        "range_min": 989,
-        "range_max": 3189
+        "homing_offset": -1066,
+        "range_min": 804,
+        "range_max": 3270
     },
     "elbow_flex": {
         "id": 3,
         "drive_mode": 0,
-        "homing_offset": -1059,
-        "range_min": 797,
-        "range_max": 3263
+        "homing_offset": 1397,
+        "range_min": 1007,
+        "range_max": 3103
     },
     "wrist_flex": {
         "id": 4,

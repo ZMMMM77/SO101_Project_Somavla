@@ -23,6 +23,14 @@ def generate_launch_description():
         "enable_motion": "false",
         "policy_mode": "off",
         "teleop_source": "xbox",
+        "preview_joint": "shoulder_pan",
+        "relative_wrist_recovery": "false",
+        "relative_fixed_start": "false",
+        "relative_passive_wrist": "false",
+        "relative_defer_wrist": "false",
+        "relative_reverse_joints": "",
+        "relative_test_joint": "",
+        "relative_trace": "false",
         "follower": "true",
     }
     arguments = [DeclareLaunchArgument(key, default_value=value) for key, value in defaults.items()]
@@ -50,6 +58,28 @@ def generate_launch_description():
                 "port": LaunchConfiguration("port"), "robot_id": LaunchConfiguration("robot_id"),
                 "policy_mode": ParameterValue(LaunchConfiguration("policy_mode"), value_type=str),
                 "teleop_source": ParameterValue(LaunchConfiguration("teleop_source"), value_type=str),
+                "preview_joint": ParameterValue(LaunchConfiguration("preview_joint"), value_type=str),
+                "relative_wrist_recovery": ParameterValue(
+                    LaunchConfiguration("relative_wrist_recovery"), value_type=bool
+                ),
+                "relative_fixed_start": ParameterValue(
+                    LaunchConfiguration("relative_fixed_start"), value_type=bool
+                ),
+                "relative_passive_wrist": ParameterValue(
+                    LaunchConfiguration("relative_passive_wrist"), value_type=bool
+                ),
+                "relative_defer_wrist": ParameterValue(
+                    LaunchConfiguration("relative_defer_wrist"), value_type=bool
+                ),
+                "relative_reverse_joints": ParameterValue(
+                    LaunchConfiguration("relative_reverse_joints"), value_type=str
+                ),
+                "relative_test_joint": ParameterValue(
+                    LaunchConfiguration("relative_test_joint"), value_type=str
+                ),
+                "relative_trace": ParameterValue(
+                    LaunchConfiguration("relative_trace"), value_type=bool
+                ),
                 "enable_motion": ParameterValue(LaunchConfiguration("enable_motion"), value_type=bool),
             }],
         ),
