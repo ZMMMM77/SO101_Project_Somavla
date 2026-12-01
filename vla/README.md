@@ -22,12 +22,21 @@ source .venv/bin/activate
 source install/setup.bash
 ```
 
-With teleoperation running and both camera views confirmed, run this from a separate sourced terminal. Use one directory per demonstration. Press Ctrl+C in the recording terminal at the end of the episode.
+Start the two-camera desktop preview and wait for all six teleoperation axes to follow. In the separate sourced terminal, run this once per demonstration.
 
 ```bash
-python -m vla.record_episode data/raw/episode_0001
-ros2 bag info data/raw/episode_0001
+python -m vla.collect record
 ```
+
+The command checks for fresh messages on all six topics and assigns the next number under `data/raw/leader_pick_place_*`. Wait for all recorder subscriptions, demonstrate the task, then press Ctrl+C in the recording terminal. The command checks continuous alignment at 10 Hz and asks for a one-letter outcome. Press `s` for a clean success, `r` for success after a retry, or `f` for failure. It saves the outcome and check in `collection.json` next to the original bag. The check allows up to one second of total trimming during startup and shutdown and reports larger cuts for review.
+
+When a batch is ready, assemble all the checked successful demonstrations into one new dataset.
+
+```bash
+python -m vla.collect build
+```
+
+The command prints the timestamped output path under `data/lerobot/`. For an explicit path, add `--output data/lerobot/screwdriver_pick_place_10hz`. To check and label an existing episode, run `python -m vla.collect check data/raw/leader_pick_place_004 --outcome success`. The default instruction is `Pick up the red-handled screwdriver and place it in the box.` If the object or task changes, place `--task "the new instruction"` before `record`, `check`, or `build`. Build selects the exact task text. Add `--include-retries` when the dataset should include successfully recovered attempts.
 
 | ROS topic | Dataset field |
 | --- | --- |

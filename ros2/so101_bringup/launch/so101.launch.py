@@ -1,6 +1,7 @@
 """Bring up the cameras and selected teleoperation source on the Ubuntu USB host."""
 
 import os
+from pathlib import Path
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
@@ -39,6 +40,12 @@ def generate_launch_description():
         Node(
             package="so101_bringup", executable="camera", namespace="so101",
             output="screen", condition=IfCondition(LaunchConfiguration("cameras")),
+            additional_env={
+                "FASTRTPS_DEFAULT_PROFILES_FILE": os.environ.get(
+                    "FASTRTPS_DEFAULT_PROFILES_FILE",
+                    str(Path(__file__).with_name("camera_transport.xml")),
+                )
+            },
             parameters=[{f"{view}_device": LaunchConfiguration(f"{view}_device")
                          for view in ("wrist", "top")}],
         ),

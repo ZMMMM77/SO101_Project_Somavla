@@ -73,7 +73,7 @@ class UvcCameras(Node):
         width = self.declare_parameter("width", 640).value
         height = self.declare_parameter("height", 360).value
         fps = self.declare_parameter("fps", 30.0).value
-        fourcc = self.declare_parameter("fourcc", "YUYV").value
+        fourcc = self.declare_parameter("fourcc", "MJPG").value
         if fps <= 0 or width <= 0 or height <= 0 or len(fourcc) != 4:
             raise ValueError("Invalid camera size, frame rate or pixel format")
 
@@ -94,8 +94,14 @@ class UvcCameras(Node):
                 self.image_publishers[view] = self.create_publisher(
                     Image, f"{view}/image_raw", qos_profile_sensor_data
                 )
+                actual_format = int(cap.get(cv2.CAP_PROP_FOURCC)).to_bytes(4, "little")
+                actual_fourcc = actual_format.decode("ascii", errors="replace").rstrip("\0")
+                actual_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+                actual_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+                actual_fps = cap.get(cv2.CAP_PROP_FPS)
                 self.get_logger().info(
-                    f"{view}: {device}, requested {width}x{height}, {fps:g} FPS, {fourcc}"
+                    f"{view}: {device}, actual {actual_width}x{actual_height}, "
+                    f"{actual_fps:g} FPS, {actual_fourcc or 'unknown'}"
                 )
             self.create_timer(1.0 / fps, self.publish_frames)
         except BaseException:
