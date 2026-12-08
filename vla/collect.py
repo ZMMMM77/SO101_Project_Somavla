@@ -69,7 +69,7 @@ def next_episode(raw_dir):
     return raw_dir / f"leader_pick_place_{max(numbers, default=0) + 1:03d}"
 
 
-def record(raw_dir, task):
+def record(raw_dir, task, policy_limits=False):
     wait_for_topics()
     raw_dir.mkdir(parents=True, exist_ok=True)
     directory = os.open(raw_dir, os.O_RDONLY | os.O_DIRECTORY)
@@ -92,7 +92,7 @@ def record(raw_dir, task):
             code = proc.wait()
         if code != 0 or not (path / "metadata.yaml").is_file():
             raise ValueError(f"Recording did not finish cleanly. Check {path} (exit {code}).")
-        report = inspect(path, task)
+        report = inspect(path, task, policy_limits)
         if report["error"] is None:
             report["outcome"] = prompt_outcome()
         save_report(path, report)
@@ -112,22 +112,57 @@ def prompt_outcome():
     return outcome or "unreviewed"
 
 
-def inspect(path, task):
+def inspect(path, task, policy_limits=False):
+    from collections import Counter
+
     import yaml
     from .convert_mcap import episode_frames
+
+    if policy_limits:
+        from so101_cartesian_control import (
+            CartesianControlError, DEFAULT_URDF, SO101Kinematics, lerobot_deg_to_model_rad,
+        )
+
+        calibration = Path(__file__).resolve().parents[1] / "config/my_follower.json"
+        kinematics = SO101Kinematics(DEFAULT_URDF, calibration, joint_margin_deg=3.0)
+    motion_violations = Counter()
+    bad_frames = 0
+    first_issue = None
 
     metadata = yaml.safe_load((path / "metadata.yaml").read_text())["rosbag2_bagfile_information"]
     duration = metadata["duration"]["nanoseconds"] / 1e9
     count = 0
     error = None
     try:
-        for _ in episode_frames(path, task, FPS, MAX_SKEW_NS):
+        for frame in episode_frames(path, task, FPS, MAX_SKEW_NS):
             count += 1
+            if not policy_limits:
+                continue
+            action = frame["action"]
+            q = lerobot_deg_to_model_rad(action[:-1])
+            violations = kinematics.joint_limit_violations(q, tolerance_deg=0.0)
+            if not 0 <= action[-1] <= 100:
+                violations.append(f"gripper.pos: {action[-1]:.2f} outside [0, 100]")
+            if not violations:
+                try:
+                    kinematics.check_workspace(kinematics.fk(q).xyz_m)
+                except CartesianControlError as failure:
+                    violations.append(f"workspace: {failure}")
+            if violations:
+                bad_frames += 1
+                motion_violations.update(issue.split(":", 1)[0] for issue in violations)
+                if first_issue is None:
+                    first_issue = f"frame {count} ({(count - 1) / FPS:.1f}s after alignment): {violations[0]}"
         if count < 2:
             raise ValueError("Fewer than two synchronized frames.")
         if duration - count / FPS > MAX_TRIM_SECONDS:
             raise ValueError(f"Only {count / FPS:.1f}s of the {duration:.1f}s recording align. "
                              "Check camera startup and whether both streams reach the end.")
+        if bad_frames:
+            summary = ", ".join(f"{name}: {n}" for name, n in motion_violations.most_common())
+            raise ValueError(
+                f"Policy limits rejected {bad_frames}/{count} action frames ({summary}). First issue: {first_issue}"
+            )
     except (RuntimeError, ValueError) as failure:
         error = str(failure)
 
@@ -136,7 +171,12 @@ def inspect(path, task):
     print(f"{path.name}: {duration:.2f}s, {count} synchronized frames at {FPS} Hz")
     print(" | ".join(f"{key.removeprefix('/so101/')}: {totals.get(key, 0)}"
                      for key in TOPIC_TYPES))
-    print(f"REVIEW: {error}" if error else "PASS: continuous image and action alignment.")
+    if error:
+        print(f"REVIEW: {error}")
+    else:
+        print("PASS: continuous image and action alignment.")
+        if policy_limits:
+            print(f"PASS: all {count} targets satisfy the follower's joint and workspace limits.")
     return {
         "task": task, "outcome": "unreviewed", "fps": FPS, "frames": count,
         "max_skew_ms": MAX_SKEW_NS // 1_000_000, "error": error,
@@ -156,10 +196,10 @@ def save_report(path, report):
     print(f"Saved {path / REPORT} (outcome: {report['outcome']}).")
 
 
-def check(path, task, outcome):
+def check(path, task, outcome, policy_limits=False):
     report_path = path / REPORT
     previous = json.loads(report_path.read_text()) if report_path.is_file() else {}
-    report = inspect(path, task)
+    report = inspect(path, task, policy_limits)
     if outcome is not None:
         report["outcome"] = outcome
     elif previous.get("task") == task:
@@ -183,11 +223,11 @@ def build(raw_dir, output, task, include_retries):
             print(f"Skip {path.name}: outcome {report['outcome']} or different task.")
             continue
         if report["error"] or report["fps"] != FPS or report["max_skew_ms"] != MAX_SKEW_NS // 1_000_000:
-            print(f"Skip {path.name}: sync check failed or settings changed.")
+            print(f"Skip {path.name}: quality check failed or settings changed.")
             continue
         accepted.append(path)
     if not accepted:
-        raise ValueError("No successful episodes passed the sync check for this task.")
+        raise ValueError("No successful episodes passed the quality check for this task.")
     if output.exists():
         raise FileExistsError(f"Dataset already exists at {output}. Choose a new output directory.")
     print("Building from " + ", ".join(path.name for path in accepted), flush=True)
@@ -209,6 +249,9 @@ def main():
     review = commands.add_parser("check", help="Validate or label an existing recording.")
     review.add_argument("episode", type=Path)
     review.add_argument("--outcome", choices=OUTCOMES)
+    for command in (capture, review):
+        command.add_argument("--policy-limits", action="store_true",
+                             help="Check every aligned action against the follower policy limits")
     convert = commands.add_parser("build", help="Build one LeRobot dataset from accepted demonstrations.")
     convert.add_argument("--raw-dir", type=Path, default=RAW_DIR)
     convert.add_argument("--output", type=Path)
@@ -219,9 +262,9 @@ def main():
         parser.error("Task must not be empty.")
     try:
         if args.command == "record":
-            return record(args.raw_dir, task)
+            return record(args.raw_dir, task, args.policy_limits)
         if args.command == "check":
-            return check(args.episode, task, args.outcome)
+            return check(args.episode, task, args.outcome, args.policy_limits)
         output = args.output or DATASET_DIR / datetime.now().strftime("leader_pick_place_10hz_%Y%m%d_%H%M%S")
         build(args.raw_dir, output, task, args.include_retries)
     except (OSError, RuntimeError, ValueError, KeyError) as error:
