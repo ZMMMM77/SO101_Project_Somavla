@@ -161,6 +161,8 @@ def main():
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--dataset", type=Path, help="Read one recorded frame")
     source.add_argument("--live", action="store_true", help="Send one target from a fresh live observation")
+    parser.add_argument("--temporal-window", type=int, choices=(1, 5), default=1,
+                        help="Live prediction window. Five requires a 10 Hz trajectory model.")
     parser.add_argument("--offline", action="store_true", help="Benchmark a recorded frame without starting ROS")
     parser.add_argument("--preview-chunk", action="store_true",
                         help="Review every predicted step on the ROS preview endpoint")
@@ -170,6 +172,8 @@ def main():
     parser.add_argument("--task", help="Instruction override. Required for live inference.")
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     args = parser.parse_args()
+    if args.temporal_window != 1 and not args.live:
+        parser.error("--temporal-window is only used with --live")
     if args.live and not (args.task and args.task.strip()):
         parser.error("--live requires --task")
     if args.offline and args.dataset is None:
@@ -222,12 +226,24 @@ def main():
                    6, f"No follower found for {topic}")
         model, preprocess, postprocess = load_policy(args.checkpoint.resolve(), args.device)
         if args.live:
-            frame, expected_stamp = live_frame(node, args.task)
+            from .temporal import TemporalEnsemble
+
+            # Still publish at most one target. Use the original observation stamp
+            # so the follower can reject stale predictions as before.
+            history = TemporalEnsemble(window=args.temporal_window)
+            for _ in range(10):
+                frame, expected_stamp = live_frame(node, args.task)
+                chunk = predict_actions(model, preprocess, postprocess, frame)
+                actions = history.update(expected_stamp, chunk)
+                if history.ready:
+                    break
+            else:
+                raise RuntimeError("No five overlapping predictions. No target sent.")
         else:
             frame = recorded_frame(args.dataset.resolve(), args.frame)
             if args.task:
                 frame["task"] = args.task
-        actions = predict_actions(model, preprocess, postprocess, frame)
+            actions = predict_actions(model, preprocess, postprocess, frame)
         if args.preview_chunk:
             from .retarget_preview import retarget_actions
 

@@ -154,3 +154,67 @@ Live inference must complete before the follower's observation timeout
 (default 750 ms). Run the live CLI in an environment with the project hardware
 dependencies and ROS 2 available. Use a checkpoint trained with this project's
 joint units and camera mapping.
+
+### Five-prediction temporal ensemble (10 Hz datasets)
+
+Run `python -m vla.remote_preview CHECKPOINT --rounds 31` on a GPU host
+with SSH access to the VM and the updated project on both sides. This is
+read-only. The VM aligns chunks using observation timestamps, interpolates
+fractional steps and averages only their common time span. Warm-up is
+excluded. The first four samples seed the history. With no overlap, the
+history must refill. Compare raw and ensemble results on the same indices.
+The first-target reports measure one target per eligible observation.
+Overlap counts include multiple forecasts for the same future times.
+Validation runs after capture. Neither count measures task success.
+
+The local `infer_policy --live` route still sends at most one command and
+defaults to one prediction. Opting into `--temporal-window 5` requires five overlapping predictions first. Its latest observation stamp
+is preserved for the controller timeout. The 10 Hz trajectory frequency
+must match training. Run `python -m unittest vla.test_temporal` for the
+timestamp and window tests.
+
+### Direct WSL preview on this rig
+
+1. Keep the torque-off ROS camera and state preview running on VMware.
+2. In WSL run `~/SO101_Training/run_direct_preview.sh`. It fetches the preview
+   modules from the VM by SFTP, loads checkpoint 001000 and prints Ready.
+3. Within 120 seconds run `cd ~/SO101_Project && ./scripts/run_direct_preview.sh`
+   on VMware. The WSL process accepts one session from the VM Tailscale IP.
+   Binary observations travel directly to WSL. No motion topic is published.
+4. Inspect `outputs/direct_preview/*.json`. One warm-up is excluded, then
+   120 observations are taken by default. The first four populate the window. Divide
+   raw_targets_in_range or adjusted_targets_in_range by predicted_steps
+   within each group. First compares one target per observation. Overlap
+   includes all common future steps, so its denominator varies with speed.
+   Observation age includes capture through ensemble return, excluding the
+   offline pose checks. The latter are diagnostic and do not actuate the arm.
+
+This setup uses VM 100.115.51.92 and WSL 100.110.37.110 on the same tailnet.
+The WSL launcher also needs the VM SFTP address 192.168.146.135. A copy of
+the launcher lives at scripts/wsl_direct_preview.sh for installation in WSL.
+
+
+### Asynchronous action queue
+
+The direct preview launcher now runs a 10 Hz read-only queue on VMware
+while WSL predicts the next 50-step chunk. Each five-way ensemble replaces
+the pending plan. Queue lookups interpolate at the actual observation age.
+The timer uses monotonic deadlines, while the camera stamps and age check
+require ROS system time. The latest observation must be at most 750 ms old
+both before and after validation. An expired, invalid, late or missing
+target has no preview output. This does not publish any motor commands.
+
+The raw and ensemble comparisons are restricted to the first 31 inferences
+for comparison with the previous experiment. The queue runs for the full
+session after the initial four predictions. Use all_ages_ms for full-run
+latency. Queue rows contain separate tick and end timestamps in nanoseconds,
+and preview_target only for accepted samples. Check the status counts,
+intervals and target ages with the project Python interpreter:
+
+```bash
+.venv/bin/python scripts/queue_summary.py outputs/direct_preview/<report>.json
+```
+
+For a different test duration set SO101_ROUNDS in WSL (5 through 300).
+The preview test samples measured state without moving the robot. This
+does not test servo tracking or task success.

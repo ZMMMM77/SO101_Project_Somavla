@@ -34,6 +34,7 @@ DEFAULT_ROBOT_ID = "my_follower"
 DEFAULT_URDF = Path(__file__).resolve().parent / "simulation" / "so101_new_calib.urdf"
 DEFAULT_CALIBRATION = Path(__file__).resolve().parent / "config" / "my_follower.json"
 
+POLICY_MARGIN_DEG = 3.0
 ARM_JOINTS = (
     "shoulder_pan",
     "shoulder_lift",
@@ -108,7 +109,7 @@ class SO101Kinematics:
         self,
         urdf_path: Path,
         calibration_path: Path | None = None,
-        joint_margin_deg: float = 3.0,
+        joint_margin_deg: float = POLICY_MARGIN_DEG,
         tool_frame: str = TOOL_FRAME,
     ):
         self.urdf_path = Path(urdf_path).expanduser().resolve()

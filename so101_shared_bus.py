@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import os
 from dataclasses import replace
 from pathlib import Path
 import time
@@ -78,7 +79,7 @@ class SharedBusFollower:
         self.leader = make_leader(port)
         self.bus = self.follower.bus
         self.kin = cart.SO101Kinematics(
-            cart.DEFAULT_URDF, self.follower.calibration_fpath, joint_margin_deg=3.0
+            cart.DEFAULT_URDF, self.follower.calibration_fpath
         )
         self.active = False
         self.torque_requested = False
@@ -337,6 +338,17 @@ class SharedBusRelativeFollower(SharedBusFollower):
             cal = self.follower.calibration[name]
             half_range_deg = (cal.range_max - cal.range_min) * 180.0 / 4095.0
             self.position_limits[f"{name}.pos"] = (-half_range_deg, half_range_deg)
+        self.policy_capture = os.environ.get("SO101_POLICY_CAPTURE") == "1"
+        if self.policy_capture:
+            if fixed_start or passive_wrist or recover_wrist or test_joint:
+                raise ValueError("Policy capture needs the measured start and all joints active.")
+            self.defer_wrist = False
+            # Keep one encoder count for integer truncation and float32 serialization.
+            pad = math.radians(360 / 4095)
+            lo = self.cart.model_rad_to_lerobot_deg(self.kin.lower + pad)
+            hi = self.cart.model_rad_to_lerobot_deg(self.kin.upper - pad)
+            for key, a, b in zip(self.cart.ARM_OBSERVATION_KEYS, lo, hi, strict=True):
+                self.position_limits[key] = (float(min(a,b)), float(max(a,b)))
         self.reverse_keys = {f"{name}.pos" for name in reverse_joints}
         allowed_keys = {*self.cart.ARM_OBSERVATION_KEYS, self.cart.GRIPPER_KEY}
         if not self.reverse_keys <= allowed_keys:
@@ -389,6 +401,8 @@ class SharedBusRelativeFollower(SharedBusFollower):
             raise ValueError("Relative startup joint range check failed. " + " | ".join(errors))
         observed, requested = self.feedback()
         self.check_saved_start(observed, requested)
+        if self.policy_capture:
+            self.check_policy_capture(observed)
         if goal_raw[wrist] != wrist_raw:
             # Bring only the wrist into range before powering the other joints.
             recovery_target = goal_raw[wrist]
@@ -429,6 +443,13 @@ class SharedBusRelativeFollower(SharedBusFollower):
         self.continuous_roll = self.previous_roll
         self.active = True
 
+    def check_policy_capture(self, action):
+        q = self.joint_angles(action)
+        errors = self.kin.joint_limit_violations(q, tolerance_deg=0.0)
+        if errors:
+            raise ValueError("Policy capture: " + " | ".join(errors))
+        self.kin.check_workspace(self.kin.fk(q).xyz_m)
+
     def try_engage_wrist(self, observed, requested):
         wrist = self.wrist_motor
         raw = self.bus.read("Present_Position", wrist, normalize=False, num_retry=1)
@@ -466,6 +487,8 @@ class SharedBusRelativeFollower(SharedBusFollower):
             if key.removesuffix(".pos") not in self.passive_motors
             and (self.test_key is None or key == self.test_key)
         }
+        if self.policy_capture:
+            self.check_policy_capture(action)
         sent = self.follower.send_action(action)
         for name in self.report_axes:
             key = f"{name}.pos"

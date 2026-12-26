@@ -131,7 +131,7 @@ def common_parser(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--urdf", type=Path, default=PROJECT_ROOT / "simulation/so101_new_calib.urdf")
     parser.add_argument("--calibration", type=Path, default=PROJECT_ROOT / "config/my_follower.json")
     parser.add_argument("--neutral-pose", type=Path, default=NEUTRAL_POSE_PATH)
-    parser.add_argument("--joint-margin-deg", type=float, default=3.0)
+    parser.add_argument("--joint-margin-deg", type=float, default=cart_module().POLICY_MARGIN_DEG)
     parser.add_argument("--max-relative-target-deg", type=float, default=8.0)
 
 

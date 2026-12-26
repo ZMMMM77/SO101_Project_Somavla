@@ -124,7 +124,7 @@ def inspect(path, task, policy_limits=False):
         )
 
         calibration = Path(__file__).resolve().parents[1] / "config/my_follower.json"
-        kinematics = SO101Kinematics(DEFAULT_URDF, calibration, joint_margin_deg=3.0)
+        kinematics = SO101Kinematics(DEFAULT_URDF, calibration)
     motion_violations = Counter()
     bad_frames = 0
     first_issue = None
@@ -179,6 +179,7 @@ def inspect(path, task, policy_limits=False):
             print(f"PASS: all {count} targets satisfy the follower's joint and workspace limits.")
     return {
         "task": task, "outcome": "unreviewed", "fps": FPS, "frames": count,
+        "policy_limits_checked": policy_limits,
         "max_skew_ms": MAX_SKEW_NS // 1_000_000, "error": error,
     }
 
@@ -225,6 +226,10 @@ def build(raw_dir, output, task, include_retries):
         if report["error"] or report["fps"] != FPS or report["max_skew_ms"] != MAX_SKEW_NS // 1_000_000:
             print(f"Skip {path.name}: quality check failed or settings changed.")
             continue
+        # Recheck old reports as well. Never silently relabel recorded motor targets.
+        if inspect(path, task, policy_limits=True)["error"]:
+            print(f"Skip {path.name}: policy preflight failed.")
+            continue
         accepted.append(path)
     if not accepted:
         raise ValueError("No successful episodes passed the quality check for this task.")
@@ -250,7 +255,7 @@ def main():
     review.add_argument("episode", type=Path)
     review.add_argument("--outcome", choices=OUTCOMES)
     for command in (capture, review):
-        command.add_argument("--policy-limits", action="store_true",
+        command.add_argument("--policy-limits", action=argparse.BooleanOptionalAction, default=True,
                              help="Check every aligned action against the follower policy limits")
     convert = commands.add_parser("build", help="Build one LeRobot dataset from accepted demonstrations.")
     convert.add_argument("--raw-dir", type=Path, default=RAW_DIR)

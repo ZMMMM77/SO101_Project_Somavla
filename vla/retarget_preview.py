@@ -12,7 +12,7 @@ def retarget_actions(actions, project):
         DEFAULT_URDF, SO101Kinematics, lerobot_deg_to_model_rad, model_rad_to_lerobot_deg,
     )
 
-    limits = SO101Kinematics(DEFAULT_URDF, project / "config/my_follower.json", joint_margin_deg=3.0)
+    limits = SO101Kinematics(DEFAULT_URDF, project / "config/my_follower.json")
     max_position_error = 0.002
     max_orientation_error = math.radians(3.0)
     # Stay just inside the bounds through degrees/radians conversion.
