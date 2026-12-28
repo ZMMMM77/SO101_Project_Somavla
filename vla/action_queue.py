@@ -1,6 +1,7 @@
 """Bounded latest-plan queue for read-only 10 Hz SO101 preview."""
 import threading
 import time
+from pathlib import Path
 import numpy as np
 
 PERIOD = 100_000_000
@@ -22,8 +23,10 @@ class PreviewQueue:
     """One immutable future trajectory. A fresh plan replaces all pending targets."""
     def __init__(self, on_preview=None):
         self.on_preview = on_preview
-        from .remote_preview import validate_preview
-        self.validate = validate_preview
+        from so101_cartesian_control import DEFAULT_URDF, SO101Kinematics
+        from .limits import fit_target
+        self.kin = SO101Kinematics(DEFAULT_URDF, Path(__file__).resolve().parents[1]/"config/my_follower.json")
+        self.fit = fit_target
         self.lock = threading.Lock()
         self.done = threading.Event()
         self.plan = None
@@ -31,7 +34,7 @@ class PreviewQueue:
         self.error = None
         self.rows = []
         # Load libraries before the first timed slot.
-        self.validate(np.zeros((1,6)))
+        self.fit(self.kin, np.zeros(6))
 
     def replace(self, stamp, chunk):
         if self.error:
@@ -51,6 +54,12 @@ class PreviewQueue:
             self.worker = threading.Thread(target=self._run, name="preview-10hz")
             self.worker.start()
 
+    def target(self, action):
+        """The target as sent to the follower, or None and the reason."""
+        from so101_cartesian_control import model_rad_to_lerobot_deg
+        q, grip, reason = self.fit(self.kin, action)
+        return (None, reason) if reason else ([*model_rad_to_lerobot_deg(q).tolist(), grip], None)
+
     def _run(self):
         try:
             deadline = time.monotonic_ns()
@@ -69,19 +78,19 @@ class PreviewQueue:
                     target = sample(seq,age)
                     row.update(stamp=stamp,age_ms=age/1e6,status="expired")
                     if target is not None:
-                        r = self.validate(target[None,:], include_targets=True)
+                        fitted = self.target(target)
                         end = time.monotonic_ns()
                         final_age = time.time_ns()-stamp
-                        status = "accepted" if r["adjusted_targets_in_range"] else "rejected"
+                        status = "accepted" if fitted[0] is not None else "rejected"
                         if not 0 <= final_age <= MAX_AGE:
                             status = "expired"
                         elif end >= deadline+PERIOD:
                             status = "late"
                         row.update(end=end, final_age_ms=final_age/1e6, target=target.tolist(),
-                                   raw_ok=bool(r["raw_targets_in_range"]),status=status,
-                                   reason=r["first_adjusted_target_issue"])
+                                   raw_ok=fitted[0] is not None and np.allclose(fitted[0],target,atol=1e-3),
+                                   status=status,reason=fitted[1])
                         if status == "accepted":
-                            row["preview_target"] = r["adjusted_targets"][0]
+                            row["preview_target"] = fitted[0]
                 if self.on_preview and row["status"] == "accepted":
                     self.on_preview(row)
                 self.rows.append(row)

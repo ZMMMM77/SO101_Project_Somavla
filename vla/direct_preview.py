@@ -16,6 +16,7 @@ from .temporal import TemporalEnsemble
 VM = "100.115.51.92"
 GPU = "100.110.37.110"
 PORT = 48171
+MAX_ROUNDS = 1000
 
 
 def send(sock, data):
@@ -91,7 +92,11 @@ def gpu(checkpoint, rounds, bf16=False):
         print("Direct peer", peer, flush=True)
         send(conn, str(rounds).encode())
         for i in range(rounds+1):
-            frame = decode(receive(conn))
+            try:
+                frame = decode(receive(conn))
+            except (EOFError, ConnectionResetError):
+                print("The virtual machine ended the session after", i, "predictions", flush=True)
+                break
             start = time.perf_counter()
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=bf16):
                 p = predict_actions(model, pre, post, frame)
@@ -101,7 +106,7 @@ def gpu(checkpoint, rounds, bf16=False):
                 print(i, round(ms,1), flush=True)
 
 
-def observe(output, queued=True):
+def observe(output, queued=True, policy_session=None):
     from .action_queue import PreviewQueue
     import rclpy
     if output.exists():
@@ -116,12 +121,19 @@ def observe(output, queued=True):
     replies = []
     def receive_result(message):
         result = json.loads(message.data)
-        if result.get("mode") == "preview":
+        if ((policy_session and result.get("session") == policy_session)
+                or (not policy_session and result.get("mode") == "preview")):
             replies.append(result)
-    pub = node.create_publisher(String, "/so101_eval/policy_preview", 10)
-    sub = node.create_subscription(String, "/so101_eval/policy_result", receive_result, 50)
+
+    goal_topic = "/so101/policy_queue" if policy_session else "/so101_eval/policy_preview"
+    result_topic = "/so101/policy_queue_result" if policy_session else "/so101_eval/policy_result"
+    pub = node.create_publisher(String, goal_topic, 10)
+    sub = node.create_subscription(String, result_topic, receive_result, 50)
+
     def deliver(row):
         packet = dict(stamp_ns=row["stamp"], positions=dict(zip(POSITION_KEYS, row["preview_target"], strict=True)))
+        if policy_session:
+            packet.update(session=policy_session, sequence=row["due"])
         pub.publish(String(data=json.dumps(packet)))
     queue = PreviewQueue(on_preview=deliver) if queued else None
     try:
@@ -129,10 +141,20 @@ def observe(output, queued=True):
             setup(conn)
             peer = conn.getpeername()
             print("Direct", conn.getsockname(), peer, flush=True)
+            if policy_session:
+                deadline = time.monotonic()+3
+                while not pub.get_subscription_count() and time.monotonic()<deadline:
+                    rclpy.spin_once(node, timeout_sec=.05)
+                if not pub.get_subscription_count():
+                    raise RuntimeError("Policy queue has no follower subscriber")
             rounds = int(receive(conn))
-            if not 5 <= rounds <= 300:
+            if not 5 <= rounds <= MAX_ROUNDS:
                 raise ValueError("Unexpected observation count")
             for i in range(rounds+1):
+                ended = next((reply for reply in replies if reply.get("finished")), None)
+                if ended:
+                    print("The follower ended the trial:", ended["reason"], flush=True)
+                    break
                 frame, stamp = live_frame(node, DEFAULT_TASK)
                 start = time.perf_counter()
                 send(conn, encode(frame))
@@ -170,7 +192,7 @@ def observe(output, queued=True):
                   state_spread=np.ptp([r[2] for r in records],axis=0).tolist())
     if queue is not None:
         report["queue"] = queue.report()
-    report["preview_replies"] = replies
+    report["policy_queue_replies" if policy_session else "preview_replies"] = replies
     report.update(gpu_ms=timings, transport_and_codec_ms=wire, peer=peer)
     with output.open("x") as f:
         json.dump(report, f, allow_nan=False)
@@ -185,11 +207,14 @@ if __name__ == "__main__":
     parser.add_argument("--rounds", type=int, default=31)
     parser.add_argument("--no-queue", action="store_true", help="Disable 10 Hz preview on the VM")
     parser.add_argument("--bf16", action="store_true", help="WSL: use CUDA bfloat16 autocast")
+    parser.add_argument("--policy-session", help="Route validated queue output to a SO-101 policy follower")
     args = parser.parse_args()
-    if not 5 <= args.rounds <= 300:
-        parser.error("Choose 5 to 300 predictions")
+    if args.policy_session and (args.gpu or args.no_queue):
+        parser.error("--policy-session needs --observe and an enabled queue")
+    if not 5 <= args.rounds <= MAX_ROUNDS:
+        parser.error(f"Choose 5 to {MAX_ROUNDS} predictions")
     if args.gpu:
         gpu(args.gpu, args.rounds, args.bf16)
     else:
-        observe(args.observe, not args.no_queue)
+        observe(args.observe, not args.no_queue, args.policy_session)
 

@@ -15,7 +15,9 @@ class PolicyInput:
         self.pending = None
         self.latest_stamp = 0
         self.keys = (*cart.ARM_OBSERVATION_KEYS, cart.GRIPPER_KEY)
-        self.kinematics = cart.SO101Kinematics(args.urdf, args.calibration, args.joint_margin_deg)
+        # A preview never moves the arm. Accept the full calibrated range that demonstrations use.
+        margin, self.tolerance = (0.0, 360 / 4095) if mode == "preview" else (args.joint_margin_deg, 0.0)
+        self.kinematics = cart.SO101Kinematics(args.urdf, args.calibration, margin)
         self.results = node.create_publisher(String, "policy_result", 10)
         topic = "policy_preview" if mode == "preview" else "policy_action"
         self.subscription = node.create_subscription(String, topic, self.receive, 1)
@@ -39,7 +41,7 @@ class PolicyInput:
             grip = float(positions[self.keys[-1]])
             if not 0.0 <= grip <= 100.0:
                 raise ValueError("gripper.pos must be in the calibrated 0–100 range")
-            violations = self.kinematics.joint_limit_violations(q, tolerance_deg=0.0)
+            violations = self.kinematics.joint_limit_violations(q, tolerance_deg=self.tolerance)
             if violations:
                 raise ValueError("; ".join(violations))
             self.kinematics.check_workspace(self.kinematics.fk(q).xyz_m)

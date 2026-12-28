@@ -22,21 +22,38 @@ source .venv/bin/activate
 source install/setup.bash
 ```
 
-Start the two-camera desktop preview and wait for all six teleoperation axes to follow. In the separate sourced terminal, run this once per demonstration.
+Start teleoperation with both cameras. It starts from any pose inside the calibrated range, including the folded pose. This command powers the arm.
+
+```bash
+./scripts/run_policy_capture.sh
+```
+
+Wait for all six teleoperation axes to follow. In a separate sourced terminal, run this once per demonstration.
 
 ```bash
 python -m vla.collect record
 ```
 
-The command checks for fresh messages on all six topics and assigns the next number under `data/raw/leader_pick_place_*`. Wait for all recorder subscriptions, demonstrate the task, then press Ctrl+C in the recording terminal. The command checks continuous alignment at 10 Hz and asks for a one-letter outcome. Press `s` for a clean success, `r` for success after a retry, or `f` for failure. It saves the outcome and check in `collection.json` next to the original bag. The check allows up to one second of total trimming during startup and shutdown and reports larger cuts for review.
+The command checks for fresh messages on all six topics and assigns the next number under `data/raw/screwdriver_box_*`. Wait for all recorder subscriptions, demonstrate the task, then press Ctrl+C in the recording terminal. The command checks continuous alignment at 10 Hz and the calibrated joint range, then asks for a one-letter outcome. Press `s` for a clean success, `r` for success after a retry, or `f` for failure.
 
-When a batch is ready, assemble all the checked successful demonstrations into one new dataset.
+| Result | What happens |
+| --- | --- |
+| `s` | Converts the recording, appends it to `data/lerobot/screwdriver_box_10hz`, compares every new frame with the recording, then deletes the large MCAP |
+| `r` | Keeps the MCAP. Run `python -m vla.collect add <folder>` to include it |
+| `f` or `REVIEW` | Not added. Asks before deleting the MCAP and keeps it by default |
 
-```bash
-python -m vla.collect build
-```
+If conversion or comparison fails, the dataset stays as it was and the MCAP is kept. `meta/sources.json` in the dataset lists the recording behind each episode. The recording folder keeps its number, `metadata.yaml`, and `collection.json`. Add `--keep-raw` to keep the MCAP. After deletion, the frame rate and synchronization can no longer be changed for that recording.
 
-The command prints the timestamped output path under `data/lerobot/`. For an explicit path, add `--output data/lerobot/screwdriver_pick_place_10hz`. To check and label an existing episode, run `python -m vla.collect check data/raw/leader_pick_place_004 --outcome success`. The default instruction is `Pick up the red-handled screwdriver and place it in the box.` If the object or task changes, place `--task "the new instruction"` before `record`, `check`, or `build`. Build selects the exact task text. Add `--include-retries` when the dataset should include successfully recovered attempts.
+The recording stays in memory (`/dev/shm`) until it is checked. Raw video is about 30 MB/s, and when Ubuntu flushes it to the virtual disk in one burst, VMware stalls every USB device for up to half a second. Conversion also runs in memory, and an MCAP that you keep is written to disk at a limited rate. Recording needs 2.5 GB of free memory and stops by itself when memory runs low. If the command is interrupted, the next `record` saves what was left in memory. `vla.record_episode` still writes directly to the given path, so avoid it for demonstrations.
+
+The converter replaces a single corrupted camera frame with the clean frame before it and prints how many it repaired. The alignment check starts when all six topics have arrived, for at most five seconds. After that it allows one second of trimming in total and reports larger cuts for review.
+
+| Dataset | Use |
+| --- | --- |
+| `data/lerobot/screwdriver_box_10hz` | Grows with every successful recording. Use it for the next training run |
+| `data/lerobot/screwdriver_box_10hz_v1_frozen` | The six episodes that trained checkpoint 001000, formerly `leader_pick_place_10hz_20261201_133450`. Do not change it |
+
+To assemble a separate dataset from recordings that still have their MCAP, run `python -m vla.collect build`. It prints the timestamped output path under `data/lerobot/`. To check and label an existing recording, run `python -m vla.collect check <folder> --outcome success`. The default instruction is `Pick up the red-handled screwdriver and place it in the box.` If the object or task changes, place `--task "the new instruction"` before the subcommand. Add `--include-retries` to `build` when the dataset should include successfully recovered attempts.
 
 | ROS topic | Dataset field |
 | --- | --- |
@@ -55,6 +72,8 @@ lerobot-dataset-viz --repo-id local/so101 --root data/lerobot/pick_place --episo
 ```
 
 Specify multiple episode directories or MCAP files to build one dataset for the same task. The converter uses ROS bag receive timestamps for all six streams, preserves observation-before-action ordering, and samples at 20 Hz by default. It uses the project's joint ordering and calibration conversion to produce five joint values in calibrated degrees plus the calibrated gripper value for both state and action. It converts camera images to RGB and writes H.264 video using LeRobotDataset v3.
+
+Demonstrations may use the whole calibrated range of each joint. The policy follower accepts the same range and clamps predictions that overshoot it by up to 5 degrees (`vla/limits.py`).
 
 Review the camera roles and the alignment at gripper closure and object lift. This converter trims incomplete start and end frames and rejects a gap between valid frames. Pass `--fps` or `--max-skew-ms` to adjust the sampling cadence and observation age limit.
 
@@ -82,19 +101,53 @@ source ~/SO101_Training/.venv/bin/activate
 export HF_HOME="$HOME/SO101_Training/.hf-home"
 export HF_LEROBOT_HOME="$HOME/SO101_Training/.lerobot"
 cd ~/mnt/SO101_Project
-python -m vla.train_smolvla data/lerobot/pick_place \
-  --output "$HOME/SO101_Training/outputs/pick_place_smoke" --steps 5 --batch-size 1
+python -m vla.train_smolvla data/lerobot/screwdriver_box_10hz --probe
 ```
 
+`--probe` times a few training steps at growing batch sizes and prints speed, GPU memory and hours per 10 passes over the data. Choose the batch size with the most frames per second.
+
+Measured on the 6 GB RTX 3060 Laptop GPU on 2026-12-28, including about 1.1 GB used by Windows:
+
+| Batch | Seconds per step | Frames per second | GPU memory |
+|---|---|---|---|
+| 1 | 0.19 | 5.3 | 3.1 GB |
+| 4 | 0.24 | 17.0 | 3.4 GB |
+| 8 | 0.39 | 20.4 | 4.2 GB |
+| 12 | 0.54 | 22.1 | 4.9 GB |
+| 16 | 0.72 | 22.1 | 5.7 GB |
+
+A 150-step run at batch 8 held 2.5 steps/s, so 40,000 steps take about 4.5 hours. Then train:
+
+```bash
+python -m vla.train_smolvla data/lerobot/screwdriver_box_10hz \
+  --output "$HOME/SO101_Training/outputs/screwdriver_50" \
+  --batch-size 8 --steps 40000 --exclude 0 1 2 3 4 5
+```
+
+- The trainer copies the dataset to `<output>_dataset` first, so new recordings or a lost network mount do not affect the run.
+- `--exclude 0 1 2 3 4 5` leaves out the six older demonstrations, which had other lighting and another box position.
+- Every tenth remaining episode is held out. Record ten demonstrations per position in sequence, so that each position has one.
+- Training images vary in brightness, contrast, saturation and sharpness. `--no-augment` turns this off.
+- Ten checkpoints are kept, about 1.3 GB each. Change this with `--save-every`.
+- Training uses bf16 on the GPU. Use `--precision no` if the loss becomes `nan`.
+- Continue an interrupted run with `python -m vla.train_smolvla --resume --output <run>`.
+
+Then compare the checkpoints on the held-out demonstrations:
+
+```bash
+python -m vla.compare_checkpoints "$HOME/SO101_Training/outputs/screwdriver_50" --exclude 0 1 2 3 4 5
+```
+
+It prints the mean joint error for each checkpoint and names the lowest. This ranks checkpoints and shows overfitting. It does not measure task success.
+
 The trainer loads `lerobot/smolvla_base` and maps the top and wrist views to
-`camera1` and `camera2`. Use a new output directory for each run. After a short
-test, measure sustained training speed and GPU memory before choosing a full schedule.
+`camera1` and `camera2`. Use a new output directory for each run.
 
 Copy the complete run back to VMware, including the optimizer state and processors.
 
 ```bash
 ssh "$VM" 'mkdir -p ~/SO101_Project/outputs'
-rsync -a --info=progress2 "$HOME/SO101_Training/outputs/pick_place_smoke" "${VM}:SO101_Project/outputs/"
+rsync -a --info=progress2 "$HOME/SO101_Training/outputs/screwdriver_50" "${VM}:SO101_Project/outputs/"
 ```
 
 A five-step test with the official `lerobot/svla_so100_pickplace` dataset
@@ -129,7 +182,7 @@ python -m vla.infer_policy /path/to/pretrained_model \
 
 The CLI predicts an action chunk and sends its first target to
 `/so101/policy_preview`. The follower checks joint names, calibrated limits and
-workspace, then replies on `/so101/policy_result`. Preview mode leaves the
+workspace, then replies on `/so101/policy_result`. Preview mode accepts the full calibrated range and leaves the
 serial port unopened. The payload uses the five LeRobot joint positions in
 calibrated degrees and `gripper.pos` in the calibrated 0–100 range.
 
@@ -193,6 +246,26 @@ This setup uses VM 100.115.51.92 and WSL 100.110.37.110 on the same tailnet.
 The WSL launcher also needs the VM SFTP address 192.168.146.135. A copy of
 the launcher lives at scripts/wsl_direct_preview.sh for installation in WSL.
 
+
+### Let the policy move the arm
+
+Someone must be at the arm with the workspace clear. The arm moves by itself.
+
+1. In WSL start the model server with enough predictions for the trial, for example
+   `SO101_CHECKPOINT=outputs/screwdriver_50/checkpoints/020000/pretrained_model SO101_ROUNDS=400 ~/SO101_Training/run_direct_preview.sh`.
+   Install the current launcher once with
+   `cp ~/mnt/SO101_Project/scripts/wsl_direct_preview.sh ~/SO101_Training/run_direct_preview.sh`.
+2. On VMware stop teleoperation, then run `./scripts/run_policy_trial.sh` for a check without torque.
+3. Restart the model server and run `./scripts/run_policy_trial.sh --execute --speed 12`.
+
+| Setting | Value |
+| --- | --- |
+| `--speed` | Joint speed limit, 20 deg/s by default and 60 at most. Demonstrations move at about 30 deg/s |
+| `--seconds` | Longest trial, 90 by default |
+| Blocked arm | Stops when a joint stays more than 15 degrees from its target. The elbow alone sags up to 5 degrees |
+| Old data | Stops when the plan is older than 750 ms or a camera image older than 250 ms |
+
+Every stop keeps torque on and holds the last target. Ctrl+C also holds first. Support the arm, then press Ctrl+C again to release it. If the model connection fails before the arm is powered, the script exits by itself.
 
 ### Asynchronous action queue
 

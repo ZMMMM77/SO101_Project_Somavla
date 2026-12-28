@@ -41,6 +41,53 @@ class TopicCursor:
         return min(neighbors, key=lambda sample: abs(sample[0] - stamp), default=None)
 
 
+GLITCH_LEVEL = 18  # 8-bit difference, on top of the change between the clean frames around it
+GLITCH_FRAMES = 4  # Look this far ahead, since damage can span consecutive frames.
+
+
+def is_glitch(before, image, after):
+    """True for a corrupted frame: far from a frame on each side while those two agree."""
+    import numpy as np
+
+    if not before.shape == image.shape == after.shape:
+        return False
+
+    # JPEG damage often covers only the lower part, so compare horizontal bands.
+    def change(a, b):
+        return np.array([part.mean() for part in np.array_split(np.abs(a - b), 6)])
+
+    spike = np.minimum(change(image, before), change(image, after)) - change(before, after)
+    return bool(spike.max() > GLITCH_LEVEL)
+
+
+class ImageCursor(TopicCursor):
+    """Repeat the last clean image in place of a corrupted camera frame, keeping the frame's time."""
+
+    def __init__(self, reader, message_type):
+        self.ahead = []
+        self.clean = None
+        self.repaired = 0
+        super().__init__(reader, message_type)
+
+    def read_thumbnail(self):
+        import numpy as np
+
+        sample = super().read_next()
+        return sample and (*sample, rgb_image(sample[1])[::4, ::4].astype(np.int16))
+
+    def read_next(self):
+        while len(self.ahead) <= GLITCH_FRAMES and (sample := self.read_thumbnail()):
+            self.ahead.append(sample)
+        if not self.ahead:
+            return None
+        stamp, message, thumbnail = self.ahead.pop(0)
+        if self.clean and any(is_glitch(self.clean[1], thumbnail, later[2]) for later in self.ahead):
+            self.repaired += 1
+        else:
+            self.clean = message, thumbnail
+        return stamp, self.clean[0]
+
+
 def open_topics(bag):
     from rosbag2_py import ConverterOptions, SequentialReader, StorageFilter, StorageOptions
     from rosidl_runtime_py.utilities import get_message
@@ -58,7 +105,7 @@ def open_topics(bag):
         reader = SequentialReader()
         reader.open(StorageOptions(uri=str(bag), storage_id="mcap"), ConverterOptions("", ""))
         reader.set_filter(StorageFilter(topics=[topic]))
-        cursor = TopicCursor(reader, get_message(kind))
+        cursor = (ImageCursor if topic in CAMERAS else TopicCursor)(reader, get_message(kind))
         if cursor.pending is None:
             raise ValueError(f"{bag}: {topic} contains no messages")
         tracks[topic] = cursor
@@ -111,6 +158,9 @@ def episode_frames(bag, task, fps, max_skew_ns):
         tick_ns = start_ns + round(index * 1e9 / fps)
         target = targets.nearest(tick_ns)
         if targets.pending is None and tick_ns > targets.previous[0]:
+            repaired = {topic.split("/")[2]: tracks[topic].repaired for topic in CAMERAS}
+            if any(repaired.values()):
+                print(f"{Path(bag).name}: repaired corrupted camera frames {repaired}", flush=True)
             break
         if not age_ok(target, tick_ns, tick_limit_ns):
             continue

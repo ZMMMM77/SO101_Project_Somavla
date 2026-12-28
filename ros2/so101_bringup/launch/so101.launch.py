@@ -19,6 +19,7 @@ def generate_launch_description():
         "wrist_device": "auto",
         "top_device": "auto",
         "cameras": "true",
+        "camera_fps": "30.0",
         "xbox": "true",
         "controller_index": "0",
         "enable_motion": "false",
@@ -46,8 +47,10 @@ def generate_launch_description():
                     str(Path(__file__).with_name("camera_transport.xml")),
                 )
             },
-            parameters=[{f"{view}_device": LaunchConfiguration(f"{view}_device")
-                         for view in ("wrist", "top")}],
+            parameters=[
+                {f"{view}_device": LaunchConfiguration(f"{view}_device") for view in ("wrist", "top")},
+                {"fps": ParameterValue(LaunchConfiguration("camera_fps"), value_type=float)},
+            ],
         ),
         Node(
             package="so101_bringup", executable="xbox_input", namespace="so101",

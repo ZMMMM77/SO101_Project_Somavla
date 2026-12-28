@@ -192,20 +192,18 @@ same check on those joints.
 
 ## VLA workflow
 
-Record MCAP on VMware, convert to LeRobotDataset v3 at 20 Hz, then fine-tune
+Record demonstrations on VMware into one LeRobotDataset v3 at 10 Hz, then fine-tune
 `lerobot/smolvla_base` on WSL. The trainer maps `top` and `wrist` to the model's
 camera inputs.
 
 ```bash
-python -m vla.record_episode data/raw/episode_0001
-# Stop recording with Ctrl+C, then convert.
-python -m vla.convert_mcap data/raw/episode_0001 --output data/lerobot/pick_place --task "Pick up the block and put it in the box."
+python -m vla.collect record
 ```
 
-From the mounted project in the prepared WSL environment, test five steps.
+From the mounted project in the prepared WSL environment, measure the training speed.
 
 ```bash
-python -m vla.train_smolvla data/lerobot/pick_place --output "$HOME/SO101_Training/outputs/pick_place_smoke" --steps 5 --batch-size 1
+python -m vla.train_smolvla data/lerobot/screwdriver_box_10hz --probe
 ```
 
 See the [VLA guide](vla/README.md) for environment versions, SSHFS mounts,

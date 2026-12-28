@@ -11,9 +11,8 @@ import sys
 
 import numpy as np
 
-from .collect import DEFAULT_TASK
 from .infer_policy import POSITION_KEYS, live_frame, load_policy, predict_actions
-from .interfaces import CAMERAS
+from .interfaces import CAMERAS, DEFAULT_TASK
 
 OBSERVATION_KEYS = (*CAMERAS.values(), "observation.state")
 PROJECT = Path(__file__).resolve().parents[1]
